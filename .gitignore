@@ -1,0 +1,56 @@
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# SQLite database and temporary files
+database/*.db
+database/*.sqlite
+database/*.sqlite3
+database/*.db-wal
+database/*.db-shm
+*.db-journal
+
+# User uploads and private documents
+uploads/
+user_uploads/
+storage/uploads/
+data/uploads/
+private_uploads/
+
+# Generated reports
+generated_reports/
+exported_reports/
+
+# Streamlit cache
+.streamlit/cache/
+
+# Logs
+*.log
+logs/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
