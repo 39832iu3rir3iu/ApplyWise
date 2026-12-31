@@ -9,3 +9,14 @@ python-dotenv
 bcrypt
 openpyxl
 requests
+
+PS C:\Users\himan> cd "C:\Users\himan\OneDrive\Desktop\Project 3\ApplyWise"
+PS C:\Users\himan\OneDrive\Desktop\Project 3\ApplyWise> git status --short
+ M app.py
+ M database/__init__.py
+ M modules/auth.py
+ M utils/__init__.py
+?? .streamlit/
+?? config.toml
+?? project_structure.txt
+psycopg[binary]>=3.2,<4

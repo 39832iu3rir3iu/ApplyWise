@@ -1,23 +1,23 @@
 
-import sqlite3
 import io
-from pathlib import Path
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import streamlit as st
 import pandas as pd
 
+from database.db_manager import get_connection
+from database.db_adapter import is_postgres
+
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
+from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
     Spacer,
     Table,
     TableStyle,
-    PageBreak
 )
 
 from openpyxl.styles import Font, PatternFill, Alignment
@@ -27,9 +27,6 @@ from openpyxl.utils import get_column_letter
 # =========================================================
 # CONFIGURATION
 # =========================================================
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = PROJECT_ROOT / "database" / "applywise.db"
 
 EXPORT_TABLES = [
     "applications",
@@ -58,37 +55,42 @@ DATE_COLUMNS = [
 # DATABASE HELPERS
 # =========================================================
 
-def get_connection():
-    if not DB_PATH.exists():
-        raise FileNotFoundError(
-            f"Database not found: {DB_PATH}"
-        )
-
-    conn = sqlite3.connect(str(DB_PATH))
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
 def get_table_columns(conn, table_name):
-    cursor = conn.execute(
+
+    if table_name not in EXPORT_TABLES:
+        raise ValueError("Invalid table name.")
+
+    rows = conn.execute(
         f'PRAGMA table_info("{table_name}")'
-    )
-    return [row["name"] for row in cursor.fetchall()]
+    ).fetchall()
+
+    return [row["name"] for row in rows]
 
 
 def get_available_tables(conn):
-    rows = conn.execute(
-        """
-        SELECT name
-        FROM sqlite_master
-        WHERE type = 'table'
-        """
-    ).fetchall()
+
+    if is_postgres():
+
+        rows = conn.execute("""
+            SELECT table_name AS name
+            FROM information_schema.tables
+            WHERE table_schema = current_schema()
+            AND table_type = 'BASE TABLE'
+        """).fetchall()
+
+    else:
+
+        rows = conn.execute("""
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table'
+        """).fetchall()
 
     return {row["name"] for row in rows}
 
 
 def detect_date_column(columns):
+
     for column in DATE_COLUMNS:
         if column in columns:
             return column
@@ -101,15 +103,13 @@ def detect_date_column(columns):
 
 
 def load_user_data(user_id, start_date=None, end_date=None):
-    """
-    Load user-specific records from available database tables.
-    """
 
     result = {}
 
     conn = get_connection()
 
     try:
+
         available_tables = get_available_tables(conn)
 
         for table in EXPORT_TABLES:
@@ -123,34 +123,48 @@ def load_user_data(user_id, start_date=None, end_date=None):
                 continue
 
             query = f'SELECT * FROM "{table}" WHERE user_id = ?'
-            params = [user_id]
 
-            date_column = detect_date_column(columns)
-
-            if date_column and start_date and end_date:
-
-                query += (
-                    f' AND date("{date_column}") '
-                    f'BETWEEN date(?) AND date(?)'
-                )
-
-                params.extend([
-                    start_date.isoformat(),
-                    end_date.isoformat()
-                ])
-
-            query += " ORDER BY rowid DESC"
+            if "id" in columns:
+                query += ' ORDER BY "id" DESC'
+            elif "created_at" in columns:
+                query += ' ORDER BY "created_at" DESC'
 
             try:
+
                 rows = conn.execute(
-                    query, params
+                    query,
+                    (user_id,)
                 ).fetchall()
 
-                result[table] = pd.DataFrame(
+                dataframe = pd.DataFrame(
                     [dict(row) for row in rows]
                 )
 
-            except sqlite3.Error:
+                date_column = detect_date_column(columns)
+
+                if (
+                    not dataframe.empty
+                    and date_column
+                    and start_date
+                    and end_date
+                ):
+
+                    parsed_dates = pd.to_datetime(
+                        dataframe[date_column],
+                        errors="coerce"
+                    )
+
+                    valid_dates = parsed_dates.dt.date
+
+                    dataframe = dataframe[
+                        valid_dates.notna()
+                        & (valid_dates >= start_date)
+                        & (valid_dates <= end_date)
+                    ].copy()
+
+                result[table] = dataframe
+
+            except Exception:
                 result[table] = pd.DataFrame()
 
     finally:
@@ -166,6 +180,7 @@ def load_user_data(user_id, start_date=None, end_date=None):
 def get_application_summary(applications):
 
     if applications.empty:
+
         return {
             "total": 0,
             "applied": 0,
@@ -187,6 +202,7 @@ def get_application_summary(applications):
     total = len(applications)
 
     if not status_col:
+
         return {
             "total": total,
             "applied": total,
@@ -226,44 +242,40 @@ def get_application_summary(applications):
         "offers": int(offers),
         "rejected": int(rejected),
         "response_rate": round(
-            (responded / total) * 100, 2
+            responded / total * 100, 2
         ) if total else 0,
         "conversion_rate": round(
-            (offers / total) * 100, 2
+            offers / total * 100, 2
         ) if total else 0,
     }
 
 
 def create_insights(applications, summary):
 
-    insights = []
-
     if summary["total"] == 0:
         return ["No application records found for this period."]
 
-    insights.append(
-        f"You submitted {summary['total']} applications during this period."
-    )
-
-    insights.append(
-        f"Your interview count is {summary['interviews']}."
-    )
-
-    insights.append(
+    insights = [
+        f"You submitted {summary['total']} applications during this period.",
+        f"Your interview count is {summary['interviews']}.",
         f"Your offer conversion rate is {summary['conversion_rate']}%."
-    )
+    ]
 
     if summary["response_rate"] < 20:
+
         insights.append(
             "Your response rate is relatively low. "
             "Review job relevance and application quality."
         )
+
     else:
+
         insights.append(
             "Your response rate shows encouraging recruitment activity."
         )
 
     if summary["offers"] > 0:
+
         insights.append(
             "You have received offer-stage progress. "
             "Continue tracking your application outcomes."
@@ -313,11 +325,9 @@ def generate_excel_report(data, summary, insights):
             if dataframe.empty:
                 continue
 
-            sheet_name = table_name[:31]
-
             dataframe.to_excel(
                 writer,
-                sheet_name=sheet_name,
+                sheet_name=table_name[:31],
                 index=False
             )
 
@@ -348,6 +358,7 @@ def generate_excel_report(data, summary, insights):
             for column_cells in worksheet.columns:
 
                 max_length = 0
+
                 column_letter = get_column_letter(
                     column_cells[0].column
                 )
@@ -398,10 +409,7 @@ def generate_pdf_report(
     elements = []
 
     elements.append(
-        Paragraph(
-            "APPLYWISE",
-            styles["Title"]
-        )
+        Paragraph("APPLYWISE", styles["Title"])
     )
 
     elements.append(
@@ -495,10 +503,14 @@ def generate_pdf_report(
             report_df = applications[columns].head(15).fillna("")
 
             table_data = [
-                [str(col).replace("_", " ").title() for col in columns]
+                [
+                    str(col).replace("_", " ").title()
+                    for col in columns
+                ]
             ]
 
             for _, row in report_df.iterrows():
+
                 table_data.append([
                     str(value)[:35]
                     for value in row.tolist()
@@ -554,9 +566,7 @@ def render_reports(user_id):
         st.error("Please log in to access your reports.")
         return
 
-    # -----------------------------------------------------
     # DATE FILTER
-    # -----------------------------------------------------
 
     st.subheader("Report Filters")
 
@@ -565,6 +575,7 @@ def render_reports(user_id):
     today = date.today()
 
     with col1:
+
         start_date = st.date_input(
             "Start Date",
             value=today - timedelta(days=90),
@@ -572,6 +583,7 @@ def render_reports(user_id):
         )
 
     with col2:
+
         end_date = st.date_input(
             "End Date",
             value=today,
@@ -582,12 +594,12 @@ def render_reports(user_id):
         st.error("Start date cannot be after end date.")
         return
 
-    # -----------------------------------------------------
     # LOAD DATA
-    # -----------------------------------------------------
 
     try:
+
         with st.spinner("Generating your report data..."):
+
             data = load_user_data(
                 user_id,
                 start_date,
@@ -595,6 +607,7 @@ def render_reports(user_id):
             )
 
     except Exception as error:
+
         st.error(f"Unable to load report data: {error}")
         return
 
@@ -613,59 +626,31 @@ def render_reports(user_id):
         pd.DataFrame()
     )
 
-    summary = get_application_summary(
-        applications
-    )
+    summary = get_application_summary(applications)
 
     insights = create_insights(
         applications,
         summary
     )
 
-    # -----------------------------------------------------
     # KPI METRICS
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Application Performance")
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Total Applications",
-        summary["total"]
-    )
-
-    col2.metric(
-        "Interviews",
-        summary["interviews"]
-    )
-
-    col3.metric(
-        "Offers",
-        summary["offers"]
-    )
+    col1.metric("Total Applications", summary["total"])
+    col2.metric("Interviews", summary["interviews"])
+    col3.metric("Offers", summary["offers"])
 
     col4, col5, col6 = st.columns(3)
 
-    col4.metric(
-        "Rejected",
-        summary["rejected"]
-    )
+    col4.metric("Rejected", summary["rejected"])
+    col5.metric("Response Rate", f'{summary["response_rate"]}%')
+    col6.metric("Offer Conversion", f'{summary["conversion_rate"]}%')
 
-    col5.metric(
-        "Response Rate",
-        f'{summary["response_rate"]}%'
-    )
-
-    col6.metric(
-        "Offer Conversion",
-        f'{summary["conversion_rate"]}%'
-    )
-
-    # -----------------------------------------------------
     # CHARTS
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Application Analytics")
@@ -690,7 +675,6 @@ def render_reports(user_id):
             )
 
             st.write("Application Status Distribution")
-
             st.bar_chart(status_counts)
 
         company_col = next(
@@ -712,7 +696,6 @@ def render_reports(user_id):
             )
 
             st.write("Top Companies by Applications")
-
             st.bar_chart(company_counts)
 
         date_col = detect_date_column(
@@ -737,41 +720,26 @@ def render_reports(user_id):
             if not monthly.empty:
 
                 st.write("Monthly Application Trend")
-
                 st.line_chart(monthly)
 
     else:
+
         st.info(
             "No application records found for the selected date range."
         )
 
-    # -----------------------------------------------------
     # OTHER DATA OVERVIEW
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Other Activity")
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Follow-up Records",
-        len(followups)
-    )
+    col1.metric("Follow-up Records", len(followups))
+    col2.metric("Job Alert Records", len(job_alerts))
+    col3.metric("Available Data Tables", len(data))
 
-    col2.metric(
-        "Job Alert Records",
-        len(job_alerts)
-    )
-
-    col3.metric(
-        "Available Data Tables",
-        len(data)
-    )
-
-    # -----------------------------------------------------
     # INSIGHTS
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Smart Performance Insights")
@@ -779,23 +747,20 @@ def render_reports(user_id):
     for insight in insights:
         st.info(insight)
 
-    # -----------------------------------------------------
     # DATA PREVIEW
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Application Records")
 
     if not applications.empty:
+
         st.dataframe(
             applications,
             use_container_width=True,
             hide_index=True
         )
 
-    # -----------------------------------------------------
     # EXPORT
-    # -----------------------------------------------------
 
     st.divider()
     st.subheader("Download Your Reports")
@@ -839,11 +804,13 @@ def render_reports(user_id):
             )
 
     except Exception as error:
+
         st.error(
             f"Report generation failed: {error}"
         )
 
 
-# Backward-compatible page function name
+# BACKWARD COMPATIBILITY
+
 render_reporting = render_reports
 render_reports_page = render_reports

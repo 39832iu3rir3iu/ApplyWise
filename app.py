@@ -1,16 +1,26 @@
 
+import logging
+
 import streamlit as st
 
 from config import APP_NAME, APP_ICON
 
 # ==================================================
+# LOGGING
+# ==================================================
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+logger = logging.getLogger(__name__)
+
+# ==================================================
 # DATABASE
 # ==================================================
 
-from database.db_manager import (
-    initialize_database,
-    initialize_status_history_table
-)
+from database.db_manager import initialize_database
 
 # ==================================================
 # AUTHENTICATION
@@ -67,7 +77,7 @@ from modules.job_market_intelligence import (
 
 
 # ==================================================
-# GLOBAL UI STYLING
+# GLOBAL UI STYLING - DARK THEME
 # ==================================================
 
 def apply_global_styles():
@@ -76,13 +86,18 @@ def apply_global_styles():
         """
         <style>
 
-        /* Main application background */
-
         .stApp {
-            background-color: #F5F7FB;
+            background-color: #0E1117 !important;
+            color: #F8FAFC !important;
         }
 
-        /* Main content spacing */
+        [data-testid="stAppViewContainer"] {
+            background-color: #0E1117 !important;
+        }
+
+        [data-testid="stHeader"] {
+            background-color: #0E1117 !important;
+        }
 
         .block-container {
             padding-top: 2rem;
@@ -90,23 +105,19 @@ def apply_global_styles():
             max-width: 1450px;
         }
 
-        /* Headings */
-
-        h1, h2, h3 {
-            color: #172B4D;
+        h1, h2, h3, h4, h5, h6 {
+            color: #F8FAFC !important;
             font-weight: 700;
         }
 
-        /* Paragraphs */
-
-        p {
-            color: #526078;
+        p, li {
+            color: #D1D5DB;
         }
 
-        /* Sidebar */
+        /* SIDEBAR */
 
         [data-testid="stSidebar"] {
-            background-color: #14243A;
+            background-color: #111827 !important;
         }
 
         [data-testid="stSidebar"] * {
@@ -114,75 +125,170 @@ def apply_global_styles():
         }
 
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
-            color: #D8E2F0;
+            color: #D1D5DB;
         }
-
-        /* Sidebar navigation */
 
         [data-testid="stSidebar"] .stRadio label {
-            color: #F1F5F9;
+            color: #F1F5F9 !important;
         }
 
-        /* Buttons */
+        /* FORMS */
+
+        [data-testid="stForm"] {
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        /* INPUTS */
+
+        .stTextInput input,
+        .stTextArea textarea,
+        .stNumberInput input,
+        .stDateInput input,
+        .stTimeInput input {
+            background-color: #161B22 !important;
+            color: #F8FAFC !important;
+            border: 1px solid #30363D !important;
+            border-radius: 8px;
+        }
+
+        .stTextInput input::placeholder,
+        .stTextArea textarea::placeholder {
+            color: #9CA3AF !important;
+        }
+
+        /* SELECT BOXES */
+
+        [data-baseweb="select"] > div {
+            background-color: #161B22 !important;
+            color: #F8FAFC !important;
+            border-color: #30363D !important;
+        }
+
+        [data-baseweb="popover"] {
+            background-color: #161B22 !important;
+        }
+
+        [role="option"] {
+            background-color: #161B22 !important;
+            color: #F8FAFC !important;
+        }
+
+        /* BUTTONS */
 
         .stButton > button,
-        .stDownloadButton > button {
+        .stDownloadButton > button,
+        .stFormSubmitButton > button {
+            background-color: #6366F1 !important;
+            color: #FFFFFF !important;
+            border: 1px solid #6366F1 !important;
             border-radius: 8px;
-            border: 1px solid #D5DEEA;
             font-weight: 600;
             transition: 0.2s ease;
         }
 
         .stButton > button:hover,
-        .stDownloadButton > button:hover {
-            border-color: #2563EB;
-            color: #2563EB;
+        .stDownloadButton > button:hover,
+        .stFormSubmitButton > button:hover {
+            background-color: #4F46E5 !important;
+            border-color: #818CF8 !important;
+            color: #FFFFFF !important;
         }
 
-        /* Metrics */
+        /* METRICS */
 
         [data-testid="stMetric"] {
-            background-color: white;
-            border: 1px solid #E5EAF2;
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
             border-radius: 12px;
             padding: 16px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
         }
 
-        /* Dataframes */
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricValue"],
+        [data-testid="stMetricDelta"] {
+            color: #F8FAFC !important;
+        }
+
+        /* DATAFRAMES AND TABLES */
 
         [data-testid="stDataFrame"] {
-            border: 1px solid #E5EAF2;
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
             border-radius: 10px;
         }
 
-        /* Inputs */
-
-        .stTextInput input,
-        .stTextArea textarea,
-        .stSelectbox div[data-baseweb="select"] {
-            border-radius: 8px;
+        [data-testid="stTable"] {
+            background-color: #161B22 !important;
         }
 
-        /* Cards and containers */
+        /* CARDS AND CONTAINERS */
 
         [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
             border-radius: 12px;
         }
 
-        /* Dividers */
+        /* TABS */
 
-        hr {
-            border-color: #E5EAF2;
+        .stTabs [data-baseweb="tab-list"] {
+            background-color: transparent !important;
         }
 
-        /* Alerts */
+        .stTabs [data-baseweb="tab"] {
+            color: #D1D5DB !important;
+        }
+
+        .stTabs [aria-selected="true"] {
+            color: #818CF8 !important;
+        }
+
+        /* CHECKBOX AND RADIO */
+
+        .stCheckbox label,
+        .stRadio label {
+            color: #F1F5F9 !important;
+        }
+
+        /* EXPANDER */
+
+        [data-testid="stExpander"] {
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
+            border-radius: 10px;
+        }
+
+        /* ALERTS */
 
         [data-testid="stAlert"] {
             border-radius: 10px;
         }
 
-        /* Hide unnecessary Streamlit footer */
+        /* DIVIDERS */
+
+        hr {
+            border-color: #30363D !important;
+        }
+
+        /* FILE UPLOADER */
+
+        [data-testid="stFileUploader"] {
+            background-color: #161B22 !important;
+            border: 1px solid #30363D !important;
+            border-radius: 10px;
+        }
+
+        /* LINKS */
+
+        a {
+            color: #818CF8 !important;
+        }
+
+        /* FOOTER */
 
         footer {
             visibility: hidden;
@@ -201,7 +307,6 @@ def apply_global_styles():
 def initialize_app():
 
     initialize_database()
-    initialize_status_history_table()
     initialize_notifications()
 
 
@@ -266,6 +371,11 @@ def render_sidebar(user, user_id):
         )
 
     except Exception:
+
+        logger.exception(
+            "Unable to retrieve notification count."
+        )
+
         unread_count = 0
 
     notification_label = (
@@ -310,7 +420,6 @@ def render_sidebar(user, user_id):
     ):
 
         logout_user()
-        st.rerun()
 
     return selected_page
 
@@ -369,7 +478,7 @@ def render_selected_page(selected_page, user, user_id):
 
     elif selected_page == "Reports & Export":
 
-        render_reports(user_id)
+        render_reports(user_id, full_name)
 
     elif selected_page == "My Profile":
 
@@ -401,13 +510,17 @@ def main():
 
         initialize_app()
 
-    except Exception as error:
+    except Exception:
 
-        st.error(
+        logger.exception(
             "Application initialization failed."
         )
 
-        st.exception(error)
+        st.error(
+            "Application initialization failed. "
+            "Please check the application logs."
+        )
+
         return
 
     # Authentication
@@ -434,7 +547,6 @@ def main():
         if st.button("Return to Login"):
 
             logout_user()
-            st.rerun()
 
         return
 
@@ -455,13 +567,17 @@ def main():
             user_id
         )
 
-    except Exception as error:
+    except Exception:
 
-        st.error(
-            f"Unable to load the {selected_page} page."
+        logger.exception(
+            "Unable to load page: %s",
+            selected_page
         )
 
-        st.exception(error)
+        st.error(
+            f"Unable to load the {selected_page} page. "
+            "Please try again or check the application logs."
+        )
 
 
 # ==================================================
@@ -469,4 +585,5 @@ def main():
 # ==================================================
 
 if __name__ == "__main__":
+
     main()
